@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 ## 프로젝트 개요
-- 공부한 컴퓨터과학(CS) 지식을 모아 정리하는 개인 위키
+- 공부한 컴퓨터과학(CS)과 금융 지식을 모아 정리하는 개인 위키
+- 영역은 CS와 Finance 두 가지. LNB 상단 탭으로 영역을 전환함
 - 목적: 지식 정리 + 포트폴리오로 CS 역량 어필
 - 백엔드 없는 정적 사이트, Vercel로 배포
 - 사용자가 에디터로 직접 쓰지 않고, Claude와 대화하면서 Claude가 문서를 작성·수정함
@@ -25,18 +26,20 @@
 
 ## 디렉터리 구조
 - `src/content/docs/`: 문서. 폴더가 LNB 분류
-  - `index.mdx`: 홈 (splash 템플릿)
+  - `index.mdx`: CS 홈 (지식 지도 + 분류 카드)
+  - `finance/index.mdx`: Finance 홈 (같은 구성, `area="finance"`)
   - `about.md`: 소개
   - `<분류>/index.md`: 분류 Overview (`sidebar.label: Overview`, `order: 0`). 분류 설명 + `## 주제` 체크리스트
-- `src/data/categories.mjs`: 분류 정의. LNB(`toSidebar()`), 홈 카드, 전체 문서 페이지가 함께 사용
+- `src/data/categories.mjs`: 영역(`areas`)과 분류 정의. 분류마다 `area`(`cs`/`finance`) 지정. LNB(`toSidebar()`), 홈 카드, 전체 문서 페이지가 함께 사용
+- `src/routeData.ts`: Starlight 라우트 미들웨어. LNB에서 현재 영역의 분류만 남기고, 다른 영역으로 넘어가는 이전·다음 링크를 숨김
 - `src/components/Header.astro`: GNB (Starlight Header를 대체). 메뉴는 `gnb` 배열에서 수정
 - `src/components/PageTitle.astro`: 문서 제목 + 등록일·수정일 + 연관 문서 칩 (하단 기본 표시는 `Empty.astro`로 숨김)
 - `src/components/MindMap.astro`: 홈 지식 지도 (d3-force 마인드맵. 분류 → 문서·예정 주제, 연관 관계 점선. 노드 크기는 하위 노드 수·연관 문서 수 점수를 같은 종류끼리 비교해 0.8~1.5배)
 - `src/data/graph.ts`: 마인드맵 그래프 데이터와 연관 문서(역방향 포함) 계산
-- `src/components/Sidebar.astro`: LNB (Starlight Sidebar를 감싸서 분류별 아이콘 추가)
+- `src/components/Sidebar.astro`: LNB (Starlight Sidebar를 감싸서 영역 탭과 분류별 아이콘 추가)
 - `src/components/CategoryCards.astro`: 홈 분류 카드 (문서 수 표시, LNB와 같은 아이콘)
 - `src/components/diagrams/`: 테마 대응 SVG 도식 컴포넌트
-- `src/pages/wiki.astro`: 전체 문서 목록 (`/wiki/`). GNB에는 없고 홈의 "전체 문서 보기" 버튼으로 진입
+- `src/pages/wiki.astro`: 전체 문서 목록 (`/wiki/`, 영역 → 분류 순). GNB에는 없고 홈의 "전체 문서 보기" 버튼으로 진입
 - `src/styles/custom.css`: 폰트, 포인트 색상, 본문 너비(`--sl-content-width: 56rem`), 도식 프레임
 - `src/content.config.ts`: frontmatter 스키마 (`tags`, `created`, `related` 확장)
 - `template/default.md`: 새 문서 템플릿 (개념 문서)
@@ -46,13 +49,15 @@
 - 분류명(LNB, 홈 카드, 분류 개요 제목)은 영문으로 표기
 - `network` Network, `os` Operating System, `data-structure` Data Structure, `algorithm` Algorithm
 - `database` Database, `web` Web, `java` Java, `spring` Spring, `ai` AI
+- Finance 영역 (`finance/` 아래 폴더): `finance/economics` Economics, `finance/stock` Stock, `finance/bond` Bond, `finance/accounting` Accounting, `finance/tax-pension` Tax & Pension
+- 분류 label은 영역이 달라도 겹치지 않게 지음 (LNB 필터가 label로 영역을 구분)
 - `troubleshooting` Troubleshooting: 주제가 아닌 사례(경험) 분류. 아래 "트러블슈팅 문서 규칙" 참고
 - 분류 Overview 페이지의 LNB 이름은 `Overview`
   - Overview는 문서 수 칩·홈 카드·전체 문서 목록에서 제외 (`categories.mjs`의 `isMetaDoc`)
   - `## 주제` 제목 옆 진행 상황(완료 / 전체)은 `src/plugins/remark-topic-progress.mjs`가 자동으로 붙임
 
 ## 문서 작성 규칙
-- 위치: `src/content/docs/<분류>/<slug>.md(x)`
+- 위치: `src/content/docs/<분류>/<slug>.md(x)` (Finance는 `src/content/docs/finance/<분류>/<slug>.md(x)`)
 - 파일명: 영문 소문자 kebab-case (예: `tls-handshake.mdx`)
 - frontmatter 필수 항목
   - `title`: 문서 제목 (본문에 `# 제목`을 따로 쓰지 않음)
@@ -77,9 +82,9 @@
 - 문체: `~이다`, `~한다` 체로 통일
 - 주의·팁은 Starlight `Aside` 컴포넌트 사용 (`.mdx`)
 - 새 분류 추가
-  - `src/data/categories.mjs`에 항목 추가 (`glyph`에 아이콘 SVG 포함)
+  - `src/data/categories.mjs`에 항목 추가 (`area`와 `glyph`에 아이콘 SVG 포함). Finance 분류는 `dir`을 `finance/<분류>`로
     - 아이콘: 24x24 viewBox, 선(stroke) 방식, 색 지정 없음. 분류의 의미가 바로 떠오르는 단순한 모양
-  - `src/content/docs/<분류>/index.md` 생성
+  - `src/content/docs/<분류>/index.md` 생성 (Finance는 `src/content/docs/finance/<분류>/index.md`)
 
 ## 트러블슈팅 문서 규칙
 - 위치: `src/content/docs/troubleshooting/<slug>.md(x)`. 하위 폴더를 만들지 않음 (기술 구분은 `tags`로)
@@ -136,6 +141,7 @@
 - scope: 바꾼 파일의 경로로 정함
   - `src/content/docs/<폴더>/` 안의 문서 → 폴더 이름 (하위 폴더면 마지막 이름)
     - `network`, `os`, `data-structure`, `algorithm`, `database`, `web`, `java`, `spring`, `ai`, `troubleshooting`
+    - Finance: `economics`, `stock`, `bond`, `accounting`, `tax-pension` (Finance 홈 `finance/index.mdx`는 `finance`)
   - 화면·컴포넌트·스타일 (`src/components/`, `src/styles/`, `src/pages/`) → `ui`
   - 설정 파일 (`astro.config.mjs`, `content.config.ts`, `categories.mjs`) → `config`
   - 패키지 (`package.json`, `package-lock.json`) → `deps`
