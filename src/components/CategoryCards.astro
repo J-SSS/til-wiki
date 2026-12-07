@@ -3,13 +3,19 @@
 import { getCollection } from 'astro:content';
 import { categories, toSvg, isMetaDoc } from '../data/categories.mjs';
 
+interface Props {
+	/** 보여 줄 영역 (categories.mjs의 areas id) */
+	area?: string;
+}
+const { area = 'cs' } = Astro.props;
+
 const docs = await getCollection('docs');
 const countOf = (dir: string) => docs.filter((d) => d.id.startsWith(`${dir}/`) && !isMetaDoc(d.id)).length;
 ---
 
 <div class="category-grid not-content">
 	{
-		categories.map((c) => (
+		categories.filter((c) => c.area === area).map((c) => (
 			<a class="category-card" href={`/${c.dir}/`}>
 				<span class="icon">
 					<Fragment set:html={toSvg(c.glyph)} />

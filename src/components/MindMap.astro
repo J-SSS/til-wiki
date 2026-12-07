@@ -1,11 +1,17 @@
 ---
 /**
- * 홈 마인드맵: CS → 분류 → 문서/예정 주제 트리와 문서 간 연관 관계를 보여주는 인터랙티브 그래프.
+ * 홈 마인드맵: 영역(CS / Finance) → 분류 → 문서/예정 주제 트리와 문서 간 연관 관계를 보여주는 인터랙티브 그래프.
  * 그래프 데이터는 빌드 시 src/data/graph.ts에서 계산하고, 배치·인터랙션은 브라우저에서 d3로 처리한다.
  */
 import { buildGraph } from '../data/graph';
 
-const graph = await buildGraph();
+interface Props {
+	/** 보여 줄 영역 (categories.mjs의 areas id) */
+	area?: string;
+}
+const { area = 'cs' } = Astro.props;
+
+const graph = await buildGraph(area);
 const docCount = graph.nodes.filter((n) => n.kind === 'doc').length;
 const plannedCount = graph.nodes.filter((n) => n.kind === 'planned').length;
 ---
@@ -128,7 +134,11 @@ const plannedCount = graph.nodes.filter((n) => n.kind === 'planned').length;
 
 		// 최상위 분류마다 방향(각도)을 고르게 나누고, 하위 노드는 자기 분류 방향으로 뻗게 한다.
 		const topDirs = nodes.filter((n) => n.kind === 'category' && n.depth === 1).map((n) => n.id.slice(4));
-		const topOf = (n: N) => n.id.replace(/^(cat|doc|plan):/, '').split(/[/:]/)[0];
+		// 분류 dir에 '/'가 들어갈 수 있으므로(finance/stock) 앞부분이 일치하는 최상위 분류를 찾는다.
+		const topOf = (n: N) => {
+			const id = n.id.replace(/^(cat|doc|plan):/, '');
+			return topDirs.find((d) => id === d || id.startsWith(`${d}/`) || id.startsWith(`${d}:`)) ?? '';
+		};
 		const angleOf = (n: N) => (topDirs.indexOf(topOf(n)) / topDirs.length) * 2 * Math.PI - Math.PI / 2;
 		const target = (n: N, axis: 'x' | 'y') => {
 			if (n.kind === 'root') return 0;

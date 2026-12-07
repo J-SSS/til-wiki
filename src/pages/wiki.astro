@@ -1,8 +1,8 @@
 ---
-/** 전체 문서 목록: 분류별로 모든 문서를 한눈에 보여준다. */
+/** 전체 문서 목록: 영역(CS / Finance) → 분류 순으로 모든 문서를 한눈에 보여준다. */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { getCollection } from 'astro:content';
-import { categories, isMetaDoc } from '../data/categories.mjs';
+import { areas, categories, isMetaDoc } from '../data/categories.mjs';
 
 const docs = await getCollection('docs');
 
@@ -13,54 +13,67 @@ const groups = categories.map((c) => ({
 		.sort((a, b) => a.data.title.localeCompare(b.data.title, 'ko')),
 }));
 const total = groups.reduce((n, g) => n + g.docs.length, 0);
+const sections = areas.map((a) => {
+	const list = groups.filter((g) => g.area === a.id);
+	return { ...a, groups: list, count: list.reduce((n, g) => n + g.docs.length, 0) };
+});
 ---
 
 <StarlightPage
 	frontmatter={{
 		title: '전체 문서',
-		description: `분류별로 정리한 전체 문서 목록 (총 ${total}개)`,
+		description: `영역·분류별로 정리한 전체 문서 목록 (총 ${total}개)`,
 		tableOfContents: false,
 	}}
 >
 	<p>지금까지 정리한 문서는 총 <strong>{total}개</strong>입니다. 내용 검색은 상단 검색창(<kbd>Ctrl</kbd> + <kbd>K</kbd>)을 이용하세요.</p>
 
 	{
-		groups.map((g) => (
-			<section>
-				<h2 id={g.dir.replace('/', '-')}>
-					<a href={`/${g.dir}/`}>{g.label}</a> <small>({g.docs.length})</small>
+		sections.map((a) => (
+			<Fragment>
+				<h2 id={a.id}>
+					<a href={a.home}>{a.title}</a> <small>({a.count})</small>
 				</h2>
-				{g.docs.length === 0 ? (
-					<p class="empty">아직 작성된 문서가 없습니다.</p>
-				) : (
-					<ul>
-						{g.docs.map((d) => (
-							<li>
-								<a href={`/${d.id}/`}>{d.data.title}</a>
-								{d.data.description && <span class="desc"> — {d.data.description}</span>}
-								{d.data.tags.length > 0 && (
-									<span class="tags">
-										{d.data.tags.map((t) => (
-											<code>#{t}</code>
-										))}
-									</span>
-								)}
-							</li>
-						))}
-					</ul>
-				)}
-			</section>
+				{a.groups.map((g) => (
+					<section>
+						<h3 id={g.dir.replace('/', '-')}>
+							<a href={`/${g.dir}/`}>{g.label}</a> <small>({g.docs.length})</small>
+						</h3>
+						{g.docs.length === 0 ? (
+							<p class="empty">아직 작성된 문서가 없습니다.</p>
+						) : (
+							<ul>
+								{g.docs.map((d) => (
+									<li>
+										<a href={`/${d.id}/`}>{d.data.title}</a>
+										{d.data.description && <span class="desc"> — {d.data.description}</span>}
+										{d.data.tags.length > 0 && (
+											<span class="tags">
+												{d.data.tags.map((t) => (
+													<code>#{t}</code>
+												))}
+											</span>
+										)}
+									</li>
+								))}
+							</ul>
+						)}
+					</section>
+				))}
+			</Fragment>
 		))
 	}
 </StarlightPage>
 
 <style>
-	h2 small {
+	h2 small,
+	h3 small {
 		font-size: var(--sl-text-sm);
 		color: var(--sl-color-gray-3);
 		font-weight: 400;
 	}
-	h2 a {
+	h2 a,
+	h3 a {
 		text-decoration: none;
 		color: inherit;
 	}

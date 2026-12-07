@@ -1,11 +1,11 @@
 /**
  * 문서 관계 그래프 데이터 (빌드 시 계산).
- * - 트리: CS(root) → 분류 → 하위 분류 → 문서
+ * - 트리: 영역(root, CS / Finance) → 분류 → 하위 분류 → 문서
  * - 예정: 분류 Overview의 `## 주제`에서 아직 체크하지 않은 항목
  * - 연관: frontmatter `related` (양방향으로 취급)
  */
 import { getCollection, type CollectionEntry } from 'astro:content';
-import { categories, isMetaDoc } from './categories.mjs';
+import { areas, categories, isMetaDoc } from './categories.mjs';
 
 export type NodeKind = 'root' | 'category' | 'doc' | 'planned';
 export interface GraphNode {
@@ -26,8 +26,8 @@ type Doc = CollectionEntry<'docs'>;
 
 /** 분류 + 하위 분류를 평탄화. 하위 분류는 부모 dir과 depth를 가진다 */
 const allCategories = categories.flatMap((c) => [
-	{ dir: c.dir, label: c.label, glyph: c.glyph, parent: null as string | null, depth: 1 },
-	...(c.subgroups ?? []).map((s) => ({ dir: s.dir, label: s.label, glyph: s.glyph, parent: c.dir, depth: 2 })),
+	{ dir: c.dir, area: c.area, label: c.label, glyph: c.glyph, parent: null as string | null, depth: 1 },
+	...(c.subgroups ?? []).map((s) => ({ dir: s.dir, area: c.area, label: s.label, glyph: s.glyph, parent: c.dir, depth: 2 })),
 ]);
 
 /** 문서 id가 속한 가장 깊은 분류 */
@@ -51,13 +51,16 @@ function plannedTopics(overview: Doc | undefined, dir: string) {
 	return topics;
 }
 
-export async function buildGraph() {
+/** 영역 하나의 그래프. 다른 영역 문서와의 연관 관계는 그리지 않는다 */
+export async function buildGraph(area = 'cs') {
 	const docs = await getCollection('docs');
-	const articles = docs.filter(isArticle);
-	const nodes: GraphNode[] = [{ id: 'root', kind: 'root', label: 'CS', depth: 0, href: '/wiki/' }];
+	const areaCats = allCategories.filter((c) => c.area === area);
+	const articles = docs.filter((d) => isArticle(d) && areaCats.includes(categoryOf(d.id)));
+	const rootLabel = areas.find((a) => a.id === area)?.label ?? area;
+	const nodes: GraphNode[] = [{ id: 'root', kind: 'root', label: rootLabel, depth: 0, href: `/wiki/#${area}` }];
 	const links: GraphLink[] = [];
 
-	for (const c of allCategories) {
+	for (const c of areaCats) {
 		nodes.push({ id: `cat:${c.dir}`, kind: 'category', label: c.label, depth: c.depth, href: `/${c.dir}/`, glyph: c.glyph });
 		links.push({ source: c.parent ? `cat:${c.parent}` : 'root', target: `cat:${c.dir}`, kind: 'tree' });
 	}
@@ -69,7 +72,7 @@ export async function buildGraph() {
 		links.push({ source: `cat:${cat.dir}`, target: `doc:${d.id}`, kind: 'tree' });
 	}
 
-	for (const c of categories) {
+	for (const c of categories.filter((c) => c.area === area)) {
 		plannedTopics(
 			docs.find((d) => d.id === c.dir),
 			c.dir,
@@ -82,10 +85,11 @@ export async function buildGraph() {
 	}
 
 	const seen = new Set<string>();
+	const inGraph = new Set(articles.map((d) => d.id));
 	for (const d of articles) {
 		for (const ref of d.data.related) {
 			const key = [d.id, ref.id].sort().join('|');
-			if (ref.id === d.id || seen.has(key)) continue;
+			if (ref.id === d.id || !inGraph.has(ref.id) || seen.has(key)) continue;
 			seen.add(key);
 			links.push({ source: `doc:${d.id}`, target: `doc:${ref.id}`, kind: 'related' });
 		}

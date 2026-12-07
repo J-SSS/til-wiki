@@ -24,7 +24,7 @@ export default defineConfig({
 		mermaid({ autoTheme: true }),
 		starlight({
 			title: 'TIL Wiki',
-			description: '공부한 컴퓨터과학 지식을 모아 정리하는 위키',
+			description: '공부한 컴퓨터과학과 금융 지식을 모아 정리하는 위키',
 			logo: { src: './src/assets/logo.svg', alt: '' },
 			favicon: '/favicon.svg',
 			// SVG 파비콘을 지원하지 않는 브라우저(Safari 등)와 iOS 홈 화면용 아이콘
@@ -50,6 +50,8 @@ export default defineConfig({
 				PageTitle: './src/components/PageTitle.astro',
 				LastUpdated: './src/components/Empty.astro',
 			},
+			// 현재 영역(CS / Finance)의 분류만 LNB에 남긴다.
+			routeMiddleware: './src/routeData.ts',
 			// LNB: 주제별 분류. 폴더에 문서를 추가하면 자동으로 목록에 나타난다.
 			sidebar: toSidebar(),
 		}),

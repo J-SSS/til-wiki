@@ -1,11 +1,14 @@
 ---
 /**
- * LNB: Starlight 기본 사이드바에 분류별 아이콘을 덧붙인다.
+ * LNB: Starlight 기본 사이드바에 영역 탭(CS / Finance)과 분류별 아이콘을 덧붙인다.
+ * 현재 영역이 아닌 분류는 src/routeData.ts에서 미리 걸러 낸다.
  * 각 분류 그룹(<details>)은 바로 아래에 `/<dir>/...` 링크를 가지므로 이를 기준으로 아이콘을 지정한다.
  * 아이콘 모양은 src/data/categories.mjs 의 glyph에서 관리한다.
  */
 import Default from '@astrojs/starlight/components/Sidebar.astro';
-import { categories, toSvg, isMetaHref } from '../data/categories.mjs';
+import { areas, areaOfPath, categories, toSvg, isMetaHref } from '../data/categories.mjs';
+
+const currentArea = areaOfPath(Astro.url.pathname);
 
 const toDataUri = (glyph: string) => `url("data:image/svg+xml,${encodeURIComponent(toSvg(glyph))}")`;
 
@@ -51,11 +54,49 @@ renameSubgroups(sidebar);
 addCounts(sidebar);
 ---
 
+<nav class="area-tabs" aria-label="영역">
+	{
+		areas.map((a) => (
+			<a href={a.home} aria-current={a.id === currentArea ? 'true' : undefined}>
+				{a.label}
+			</a>
+		))
+	}
+</nav>
+
 <Default />
 
 <style set:html={rules} is:global></style>
 
 <style is:global>
+	/* 영역 탭 (CS / Finance) */
+	.area-tabs {
+		display: flex;
+		gap: 0.25rem;
+		padding: 0.25rem;
+		margin-bottom: 1.25rem;
+		border-radius: 0.6rem;
+		background-color: var(--sl-color-gray-6);
+	}
+	.area-tabs a {
+		flex: 1;
+		padding: 0.35rem 0;
+		border-radius: 0.45rem;
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		text-align: center;
+		text-decoration: none;
+	}
+	.area-tabs a:hover {
+		color: var(--sl-color-white);
+	}
+	.area-tabs a[aria-current='true'] {
+		background-color: var(--sl-color-black);
+		color: var(--sl-color-accent-high);
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+	}
+
 	/* 분류 사이 간격 (Starlight 기본 0.5rem) */
 	.sidebar-content .top-level > li + li {
 		margin-top: 1.25rem;
