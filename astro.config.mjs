@@ -37,10 +37,10 @@ export default defineConfig({
 				root: { label: '한국어', lang: 'ko' },
 			},
 			social: [
-				{ icon: 'github', label: 'GitHub', href: 'https://github.com/J-SSS/til-computer-science' },
+				{ icon: 'github', label: 'GitHub', href: 'https://github.com/J-SSS/til-wiki' },
 			],
 			editLink: {
-				baseUrl: 'https://github.com/J-SSS/til-computer-science/edit/main/',
+				baseUrl: 'https://github.com/J-SSS/til-wiki/edit/main/',
 			},
 			lastUpdated: true,
 			customCss: ['katex/dist/katex.min.css', './src/styles/custom.css'],
