@@ -1,4 +1,4 @@
-# til-computer-science
+# til-wiki
 
 공부한 컴퓨터과학 지식을 정리하는 위키 (Astro + Starlight, Vercel 배포)
 
