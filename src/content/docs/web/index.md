@@ -18,7 +18,7 @@ sidebar:
 - [ ] 토큰 바인딩 (DPoP, mTLS)
 - [ ] OAuth 2.0
 - [ ] OAuth 2.0과 OIDC 차이
-- [ ] SAML 2.0과 OAuth 2.0 / OIDC 차이
+- [x] [SAML, OAuth 2.0, OIDC 차이](/web/saml-oauth-oidc/)
 - [ ] CORS
 - [ ] REST API 설계
 - [ ] 웹 보안 (XSS, CSRF, SQL Injection)
