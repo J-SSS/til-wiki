@@ -12,4 +12,4 @@ sidebar:
 
 ## 사례
 
-아직 작성한 사례가 없다.
+- [다른 시스템 API를 Ajax로 호출할 때 CORS 오류](/troubleshooting/cross-origin-ajax-cors/)
