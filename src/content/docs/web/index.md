@@ -19,7 +19,7 @@ sidebar:
 - [ ] OAuth 2.0
 - [ ] OAuth 2.0과 OIDC 차이
 - [x] [SAML, OAuth 2.0, OIDC 차이](/web/saml-oauth-oidc/)
-- [ ] CORS
+- [x] [CORS](/web/cors/)
 - [ ] REST API 설계
 - [ ] 웹 보안 (XSS, CSRF, SQL Injection)
 - [x] [IMDSv2](/web/imdsv2/)

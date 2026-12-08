@@ -1,0 +1,246 @@
+---
+title: CORS
+description: 브라우저가 다른 출처(Origin)의 응답을 스크립트에 넘겨도 되는지 서버의 허락(응답 헤더)으로 판단하는 방식과, CORS 오류를 확인하고 해결하는 방법
+tags: [CORS, SOP, 동일출처정책, Origin, 출처, 프리플라이트, Preflight, OPTIONS, Ajax, fetch, 브라우저, 보안]
+created: 2026-12-08
+related: [web/jwt-authentication]
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import CorsOrigin from '../../../components/diagrams/CorsOrigin.astro';
+
+## 요약
+
+- 브라우저는 **동일 출처 정책(SOP, Same-Origin Policy)** 에 따라, 스크립트가 다른 출처(Origin)로 보낸 요청의 응답을 기본적으로 읽지 못하게 한다.
+- **CORS(Cross-Origin Resource Sharing)** 는 요청을 받은 서버가 `Access-Control-Allow-Origin` 같은 응답 헤더로 "이 출처는 읽어도 된다"고 허락하는 방식이다. 허락이 없으면 브라우저가 응답을 스크립트에 넘기지 않고 CORS 오류를 낸다.
+- 검사는 **브라우저**가 하고, 허락은 **호출받는 서버**가 한다. 그래서 호출하는 쪽(내 서비스) 프런트 코드만 고쳐서는 해결되지 않고, 서버-서버 호출이나 Postman에서는 CORS 오류가 생기지 않는다.
+
+## 동작 원리
+
+### 출처(Origin)란
+
+출처는 URL의 **스킴 + 호스트 + 포트**다. 셋이 모두 같아야 같은 출처다. 경로와 쿼리는 비교하지 않는다.
+
+<CorsOrigin />
+
+- `example.com`과 `api.example.com`처럼 서브도메인만 달라도 다른 출처다.
+- 포트를 생략하면 스킴의 기본 포트(https는 443, http는 80)로 본다.
+- 출처는 **페이지가 로드된 주소** 기준이다. `https://a.example.com`에서 연 페이지의 스크립트가 `https://b.example.com/api`를 호출하면 교차 출처(Cross-Origin) 요청이다.
+
+### 동일 출처 정책이 막는 것
+
+SOP가 없으면, 사용자가 로그인해 둔 은행 사이트에 악성 사이트의 스크립트가 요청을 보내고(쿠키가 자동으로 실려 간다) 응답에 담긴 계좌 정보를 읽어 갈 수 있다. 그래서 브라우저는 **다른 출처의 응답을 스크립트가 읽는 것**을 기본적으로 막는다.
+
+여기서 중요한 점은 막는 대상이 "요청 전송"이 아니라 "응답 읽기"라는 것이다.
+
+- `<img>`, `<script>`, `<link>`, `<form>` 제출처럼 HTML이 원래 하던 교차 출처 요청은 허용된다. 응답 내용을 스크립트가 들여다볼 수 없기 때문이다.
+- `fetch`, `XMLHttpRequest`(Ajax)처럼 스크립트가 응답을 직접 받는 요청에 CORS 검사가 적용된다.
+
+### CORS 요청의 세 가지 흐름
+
+#### 1. 단순 요청 (Simple Request)
+
+아래 조건을 **모두** 만족하면 브라우저는 요청을 바로 보낸다.
+
+| 항목 | 허용 범위 |
+|---|---|
+| 메서드 | `GET`, `HEAD`, `POST` |
+| 헤더 | 브라우저가 자동으로 붙이는 것 외에는 `Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `Range`만 |
+| `Content-Type` | `application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain` 중 하나 |
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as 브라우저 (a.example.com 페이지)
+    participant S as 서버 (b.example.com)
+    B->>S: GET /api/items<br/>Origin: https://a.example.com
+    S-->>B: 200 OK<br/>Access-Control-Allow-Origin: https://a.example.com
+    Note over B: 헤더가 내 Origin을 허락하면<br/>응답을 스크립트에 전달,<br/>없거나 다르면 CORS 오류
+```
+
+브라우저가 `Origin` 헤더를 자동으로 붙이고, 서버 응답의 `Access-Control-Allow-Origin` 값이 `Origin`과 같거나 `*`이면 통과한다.
+
+<Aside type="caution" title="단순 요청은 서버까지 도착한다">
+단순 요청이 CORS 오류로 끝났어도 요청은 이미 서버에 도착해 처리됐다. 브라우저는 응답을 스크립트에 넘기지 않을 뿐이다. 그래서 CORS는 데이터를 바꾸는 요청을 막는 장치가 아니다. 다른 사이트가 사용자의 쿠키로 상태 변경 요청을 보내는 공격(CSRF)은 CSRF 토큰, `SameSite` 쿠키로 따로 막아야 한다.
+</Aside>
+
+#### 2. 프리플라이트 요청 (Preflight Request)
+
+단순 요청 조건을 하나라도 벗어나면 브라우저는 본 요청 전에 **`OPTIONS` 메서드로 허락을 먼저 묻는다.** 실무에서 흔한 다음 경우가 모두 해당한다.
+
+- `Content-Type: application/json`으로 `POST` 요청
+- `Authorization` 헤더(Bearer 토큰)나 `X-Request-Id` 같은 사용자 정의 헤더를 붙인 요청
+- `PUT`, `PATCH`, `DELETE` 요청
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as 브라우저 (a.example.com 페이지)
+    participant S as 서버 (b.example.com)
+    B->>S: OPTIONS /api/orders<br/>Origin: https://a.example.com<br/>Access-Control-Request-Method: POST<br/>Access-Control-Request-Headers: authorization, content-type
+    S-->>B: 204 No Content<br/>Access-Control-Allow-Origin: https://a.example.com<br/>Access-Control-Allow-Methods: GET, POST<br/>Access-Control-Allow-Headers: Authorization, Content-Type<br/>Access-Control-Max-Age: 3600
+    Note over B: 허락 범위 안이면 본 요청 전송
+    B->>S: POST /api/orders<br/>Origin: https://a.example.com<br/>Authorization: Bearer ...
+    S-->>B: 201 Created<br/>Access-Control-Allow-Origin: https://a.example.com
+```
+
+- 프리플라이트가 실패하면(응답 헤더가 없거나, 상태 코드가 2xx가 아니거나, 메서드·헤더가 허락 범위 밖이면) **본 요청은 아예 보내지 않는다.**
+- 본 요청의 응답에도 `Access-Control-Allow-Origin`이 있어야 한다. 프리플라이트만 통과해서는 안 된다.
+- `Access-Control-Max-Age`는 프리플라이트 결과를 캐시하는 시간(초)이다. 브라우저마다 상한이 있다(Chrome 2시간, Firefox 24시간).
+
+#### 3. 인증 정보를 포함한 요청 (Credentialed Request)
+
+교차 출처 요청에는 기본적으로 쿠키가 실리지 않는다. 쿠키나 HTTP 인증 정보를 보내려면 클라이언트와 서버가 모두 명시해야 한다.
+
+```js
+// 클라이언트
+fetch('https://b.example.com/api/me', { credentials: 'include' });
+// XMLHttpRequest는 xhr.withCredentials = true, axios는 withCredentials: true
+```
+
+```http
+Access-Control-Allow-Origin: https://a.example.com
+Access-Control-Allow-Credentials: true
+```
+
+- 이때 `Access-Control-Allow-Origin`에 **`*`를 쓸 수 없고**, 정확한 출처를 적어야 한다. `Allow-Methods`, `Allow-Headers`의 `*`도 와일드카드가 아닌 글자 그대로 취급된다.
+- 쿠키 자체도 교차 사이트로 전송되려면 `SameSite=None; Secure` 속성이 필요하다. CORS 허락과 쿠키 전송 조건은 별개다.
+
+### 주요 응답 헤더
+
+| 헤더 | 의미 |
+|---|---|
+| `Access-Control-Allow-Origin` | 응답을 읽어도 되는 출처. 출처 하나 또는 `*` (여러 개를 나열할 수 없음) |
+| `Access-Control-Allow-Methods` | 프리플라이트 응답. 허락하는 메서드 |
+| `Access-Control-Allow-Headers` | 프리플라이트 응답. 허락하는 요청 헤더 |
+| `Access-Control-Allow-Credentials` | `true`면 인증 정보를 포함한 요청의 응답을 읽어도 됨 |
+| `Access-Control-Max-Age` | 프리플라이트 결과 캐시 시간(초) |
+| `Access-Control-Expose-Headers` | 스크립트가 읽을 수 있게 할 응답 헤더 (기본은 `Content-Type` 등 일부만 읽힘) |
+
+`Access-Control-Allow-Origin`에는 값을 하나만 쓸 수 있으므로, 여러 출처를 허락하려면 서버가 요청의 `Origin`을 허용 목록과 비교해 **일치하는 값을 그대로 돌려준다.** 이때 응답이 `Origin`마다 달라지므로 `Vary: Origin`을 함께 보내야 CDN·프록시 캐시가 다른 출처의 응답을 잘못 돌려주지 않는다.
+
+## 예시
+
+### 사례: 내 서비스 화면에서 다른 시스템 API를 Ajax로 호출
+
+내 서비스(`https://a.example.com`) 화면의 스크립트가 다른 시스템(`https://b.example.com`)의 API를 직접 호출하는 상황이다.
+
+```js
+// https://a.example.com 에서 로드된 스크립트
+const res = await fetch('https://b.example.com/api/orders', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ itemId: 1 }),
+});
+```
+
+브라우저 콘솔에는 다음과 같은 오류가 찍힌다.
+
+```
+Access to fetch at 'https://b.example.com/api/orders' from origin 'https://a.example.com'
+has been blocked by CORS policy: Response to preflight request doesn't pass access control check:
+No 'Access-Control-Allow-Origin' header is present on the requested resource.
+```
+
+- 사용자 브라우저 입장에서 `a.example.com`과 `b.example.com`은 다른 출처다.
+- JSON `POST`라서 프리플라이트(`OPTIONS`)가 먼저 나갔고, B 시스템이 CORS 헤더를 주지 않아 본 요청은 전송되지 않았다.
+- 같은 요청을 서버에서 `curl`이나 Postman으로 보내면 정상 응답이 온다. CORS는 브라우저만 하는 검사이기 때문이다.
+
+### 원인을 좁히는 순서
+
+개발자 도구 **Network** 탭에서 실패한 요청과 그 앞의 `OPTIONS` 요청을 확인한다.
+
+1. **`OPTIONS` 요청이 있는가?** 있으면 프리플라이트 단계에서 막힌 것이다. 없으면 단순 요청이고 본 응답의 헤더를 본다.
+2. **`OPTIONS` 응답 상태 코드가 2xx인가?** 401·403이면 인증 필터나 WAF가 `OPTIONS`를 막는 것이다. 프리플라이트에는 `Authorization` 헤더나 쿠키가 실리지 않으므로 인증을 요구하면 항상 실패한다. 404·405면 서버가 `OPTIONS`를 처리하지 않는 것이다.
+3. **응답에 `Access-Control-Allow-Origin`이 있고 내 출처와 정확히 같은가?** 끝의 `/`, `http`/`https`, 포트 차이도 불일치다.
+4. **에러 응답에도 CORS 헤더가 붙는가?** 애플리케이션이 500을 내거나 게이트웨이가 413·502를 내면서 CORS 헤더를 빼먹으면, 실제 원인은 서버 오류인데 콘솔에는 CORS 오류만 보인다.
+5. **`Access-Control-Allow-Origin`이 두 번 들어가지 않았는가?** 애플리케이션과 Nginx·API 게이트웨이가 각각 헤더를 붙이면 `contains multiple values` 오류가 난다. CORS 처리는 한 곳에서만 한다.
+
+### 해결 방법
+
+| 방법 | 내용 | 적합한 경우 |
+|---|---|---|
+| **호출받는 서버가 출처 허락** | B 시스템이 `a.example.com`을 허용 목록에 넣고 CORS 헤더를 응답 | B 시스템을 고칠 수 있거나 담당 팀에 요청할 수 있을 때 |
+| **내 서버를 거쳐 호출 (프록시, BFF)** | 브라우저는 같은 출처인 내 서버(`a.example.com/api/b/...`)를 호출하고, 내 서버가 B를 호출 | B를 고칠 수 없을 때, B의 API 키를 브라우저에 노출하면 안 될 때 |
+| **개발 서버 프록시** | Vite·webpack dev server의 `proxy` 설정 | 로컬 개발 환경에서만 |
+
+서버-서버 호출에는 CORS가 적용되지 않으므로 프록시 방식은 B의 설정과 무관하게 동작한다. 대신 내 서버가 트래픽을 한 번 더 받으므로 타임아웃·오류 처리를 함께 설계한다.
+
+<Aside type="danger" title="해결이 아닌 것">
+- `fetch(url, { mode: 'no-cors' })`: 오류는 사라지지만 응답이 불투명(opaque) 응답이 되어 본문과 상태 코드를 읽을 수 없다.
+- 브라우저 보안 옵션 끄기, CORS 우회 확장 프로그램: 내 PC에서만 동작하고 사용자 브라우저에는 적용되지 않는다.
+- 운영에서 `Access-Control-Allow-Origin: *` 또는 요청 `Origin`을 검증 없이 그대로 반사: 인증 정보를 쓰는 API라면 어떤 사이트든 사용자 권한으로 응답을 읽을 수 있게 된다.
+</Aside>
+
+### 서버 설정 예: Spring
+
+```java
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**")
+                .allowedOrigins("https://a.example.com")
+                .allowedMethods("GET", "POST", "PUT", "DELETE")
+                .allowedHeaders("Content-Type", "Authorization")
+                .allowCredentials(true)
+                .maxAge(3600);
+    }
+}
+```
+
+Spring Security를 쓰면 인증 필터가 MVC보다 먼저 실행되어 `OPTIONS` 요청이 401로 끝난다. `http.cors(Customizer.withDefaults())`로 CORS 처리를 시큐리티 필터 체인 앞쪽에 넣어야 프리플라이트가 인증 없이 통과한다.
+
+## 정리 / 실무 포인트
+
+- CORS 오류는 "호출받는 서버가 내 출처를 허락하지 않았다"는 뜻이다. 내 프런트 코드가 아니라 **상대 서버 설정** 또는 **호출 경로(프록시)** 를 바꿔야 한다.
+- 콘솔 메시지보다 Network 탭이 정확하다. `OPTIONS` 유무와 상태 코드, 응답 헤더를 먼저 본다.
+- 허용 출처는 환경별(개발·스테이징·운영) 목록으로 관리하고, `*`나 무조건 반사는 쓰지 않는다. 여러 출처를 반사할 때는 `Vary: Origin`을 붙인다.
+- 프리플라이트는 인증 없이 통과시키고, CORS 헤더는 애플리케이션·프록시·게이트웨이 중 한 곳에서만 붙인다. 에러 응답에도 붙는지 확인한다.
+- JSON 요청과 `Authorization` 헤더는 항상 프리플라이트를 만든다. 호출이 잦으면 `Access-Control-Max-Age`로 왕복 횟수를 줄인다.
+- CORS는 응답 읽기를 막을 뿐 요청 전송을 막지 않는다. CSRF 방어는 별도로 한다.
+
+## 핵심 질문
+
+답을 먼저 말해 본 뒤 펼쳐서 확인한다.
+
+<details>
+<summary>CORS란 무엇이고, 왜 필요한가요?</summary>
+
+브라우저는 동일 출처 정책에 따라 스크립트가 다른 출처의 응답을 읽지 못하게 한다. 사용자의 쿠키로 다른 사이트의 데이터를 몰래 읽어 가는 것을 막기 위해서다. CORS는 이 제한을 풀어 주는 방법으로, 호출받는 서버가 `Access-Control-Allow-Origin` 같은 응답 헤더로 허락한 출처만 응답을 읽을 수 있게 한다.
+
+**꼬리 질문** · 같은 출처의 기준은? → 스킴, 호스트, 포트가 모두 같아야 한다. 서브도메인이나 포트만 달라도 다른 출처다.
+</details>
+
+<details>
+<summary>Postman이나 서버에서는 잘 되는데 브라우저에서만 CORS 오류가 나는 이유는?</summary>
+
+CORS 검사는 브라우저가 하는 것이기 때문이다. Postman이나 서버 간 HTTP 호출은 응답 헤더와 상관없이 응답을 그대로 받는다. 그래서 브라우저에서 다른 시스템을 호출해야 하는데 상대 서버를 고칠 수 없다면, 내 서버를 거쳐 호출하는 프록시 방식으로 해결할 수 있다.
+</details>
+
+<details>
+<summary>프리플라이트 요청은 무엇이고, 언제 발생하나요?</summary>
+
+본 요청을 보내기 전에 브라우저가 `OPTIONS` 메서드로 서버에 이 출처·메서드·헤더를 허락하는지 묻는 요청이다. `GET`·`HEAD`·`POST`가 아닌 메서드, `Authorization`이나 사용자 정의 헤더, `application/json` 같은 `Content-Type`을 쓰면 발생한다. 서버가 허락하지 않으면 본 요청은 전송되지 않는다.
+
+**꼬리 질문** · 프리플라이트가 401로 실패하는 이유는? → 프리플라이트에는 인증 정보가 실리지 않는데 인증 필터가 `OPTIONS`까지 검사하기 때문이다. `OPTIONS`는 인증 없이 통과시킨다.
+</details>
+
+<details>
+<summary>쿠키를 포함한 교차 출처 요청을 하려면 어떻게 해야 하나요?</summary>
+
+클라이언트는 `credentials: 'include'`(또는 `withCredentials: true`)를 설정하고, 서버는 `Access-Control-Allow-Credentials: true`와 함께 `Access-Control-Allow-Origin`에 정확한 출처를 보내야 한다. 이때 `*`는 쓸 수 없다. 쿠키 자체도 `SameSite=None; Secure`여야 교차 사이트로 전송된다.
+</details>
+
+<details>
+<summary>CORS 오류가 났다면 요청이 서버에 도착하지 않은 것인가요?</summary>
+
+경우에 따라 다르다. 단순 요청은 서버에 도착해 처리된 뒤 브라우저가 응답만 스크립트에 넘기지 않는다. 프리플라이트가 실패한 경우에는 본 요청이 전송되지 않는다. 그래서 CORS는 상태 변경 요청을 막는 장치가 아니며, CSRF는 CSRF 토큰이나 `SameSite` 쿠키로 따로 막아야 한다.
+</details>
+
+<details>
+<summary>여러 출처를 허락해야 할 때 `Access-Control-Allow-Origin`은 어떻게 설정하나요?</summary>
+
+이 헤더에는 출처를 하나만 적을 수 있다. 서버가 요청의 `Origin`을 허용 목록과 비교해 일치하면 그 값을 그대로 응답한다. 응답이 `Origin`에 따라 달라지므로 `Vary: Origin`을 붙여 캐시가 다른 출처의 응답을 재사용하지 않게 한다. 검증 없이 `Origin`을 반사하면 `*`보다 위험할 수 있다.
+</details>

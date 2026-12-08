@@ -1,0 +1,171 @@
+---
+/**
+ * Origin(출처) 도식: URL에서 스킴·호스트·포트가 Origin을 이루고,
+ * 세 가지가 모두 같아야 같은 출처라는 것을 비교 예시로 보여 준다.
+ * 색은 Starlight CSS 변수를 사용하므로 라이트/다크 테마에 맞춰 바뀐다.
+ */
+const segments = [
+	{ key: 'scheme', x: 20, w: 110, text: 'https://', label: '스킴' },
+	{ key: 'host', x: 136, w: 210, text: 'app.example.com', label: '호스트' },
+	{ key: 'port', x: 352, w: 70, text: ':443', label: '포트' },
+	{ key: 'path', x: 428, w: 272, text: '/orders?id=1', label: '경로·쿼리 (비교하지 않음)' },
+];
+
+// parts: [텍스트, 다른 부분인지]
+const rows = [
+	{ parts: [['https://app.example.com', false], ['/users', false]], same: true, reason: '경로만 다름' },
+	{ parts: [['http', true], ['://app.example.com', false]], same: false, reason: '스킴이 다름' },
+	{ parts: [['https://', false], ['api', true], ['.example.com', false]], same: false, reason: '호스트가 다름 (서브도메인 포함)' },
+	{ parts: [['https://app.example.com', false], [':8443', true]], same: false, reason: '포트가 다름' },
+];
+const rowY = (i: number) => 190 + i * 34;
+---
+
+<figure class="diagram cors-origin">
+	<svg viewBox="0 0 720 330" role="img" aria-labelledby="cors-origin-title cors-origin-desc">
+		<title id="cors-origin-title">Origin(출처)을 이루는 요소와 비교 예시</title>
+		<desc id="cors-origin-desc">
+			URL https://app.example.com:443/orders?id=1 에서 스킴(https), 호스트(app.example.com), 포트(443) 세 가지가
+			Origin이다. 경로와 쿼리는 비교하지 않는다. 경로만 다른 URL은 같은 출처이고, 스킴·호스트·포트 중 하나라도 다르면
+			다른 출처다.
+		</desc>
+
+		<!-- Origin 묶음 표시 -->
+		<path class="bracket" d="M20 46 V36 H422 V46" />
+		<text class="origin-label" x="221" y="26">Origin = 스킴 + 호스트 + 포트</text>
+
+		<!-- URL 조각 -->
+		{
+			segments.map((s) => (
+				<g class={`seg ${s.key}`}>
+					<rect x={s.x} y="52" width={s.w} height="46" rx="8" />
+					<text class="seg-text" x={s.x + s.w / 2} y="81">
+						{s.text}
+					</text>
+					<text class="seg-label" x={s.x + s.w / 2} y="120">
+						{s.label}
+					</text>
+				</g>
+			))
+		}
+
+		<!-- 비교 표 -->
+		<line class="divider" x1="20" y1="146" x2="700" y2="146" />
+		<text class="head" x="36" y="172">https://app.example.com 과 비교</text>
+		<text class="head" x="370" y="172">결과</text>
+		<text class="head" x="470" y="172">이유</text>
+		{
+			rows.map((r, i) => (
+				<g>
+					<text class="url" x="36" y={rowY(i) + 18}>
+						{r.parts.map(([t, diff]) => (
+							<tspan class={diff ? 'diff' : undefined}>{t}</tspan>
+						))}
+					</text>
+					<rect class={r.same ? 'badge same' : 'badge cross'} x="364" y={rowY(i) + 2} width="88" height="24" rx="12" />
+					<text class={r.same ? 'badge-text same' : 'badge-text cross'} x="408" y={rowY(i) + 19}>
+						{r.same ? '같은 출처' : '다른 출처'}
+					</text>
+					<text class="reason" x="470" y={rowY(i) + 18}>
+						{r.reason}
+					</text>
+				</g>
+			))
+		}
+	</svg>
+	<figcaption>
+		세 요소 중 하나라도 다르면 다른 출처(Cross-Origin)다. 브라우저는 다른 출처의 응답을 스크립트가 읽기 전에 CORS 헤더를 확인한다.
+	</figcaption>
+</figure>
+
+<style>
+	.cors-origin text {
+		font-family: var(--sl-font);
+	}
+	.seg-text,
+	.url {
+		font-family: var(--sl-font-mono) !important;
+	}
+
+	.bracket {
+		fill: none;
+		stroke: var(--sl-color-accent);
+		stroke-width: 1.5;
+	}
+	.origin-label {
+		fill: var(--sl-color-accent-high);
+		font-size: 14px;
+		font-weight: 700;
+		text-anchor: middle;
+	}
+
+	.seg rect {
+		fill: var(--sl-color-accent-low);
+		stroke: var(--sl-color-accent);
+		stroke-width: 1.5;
+	}
+	.seg.path rect {
+		fill: var(--sl-color-black);
+		stroke: var(--sl-color-gray-5);
+		stroke-dasharray: 4 4;
+	}
+	.seg-text {
+		fill: var(--sl-color-white);
+		font-size: 15px;
+		font-weight: 600;
+		text-anchor: middle;
+	}
+	.seg.path .seg-text {
+		fill: var(--sl-color-gray-3);
+		font-weight: 400;
+	}
+	.seg-label {
+		fill: var(--sl-color-gray-2);
+		font-size: 12px;
+		text-anchor: middle;
+	}
+
+	.divider {
+		stroke: var(--sl-color-gray-5);
+	}
+	.head {
+		fill: var(--sl-color-gray-3);
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.url {
+		fill: var(--sl-color-gray-2);
+		font-size: 14px;
+	}
+	.url .diff {
+		fill: var(--sl-color-orange-high);
+		font-weight: 700;
+	}
+	.reason {
+		fill: var(--sl-color-gray-2);
+		font-size: 13px;
+	}
+
+	.badge {
+		stroke-width: 1.2;
+	}
+	.badge.same {
+		fill: var(--sl-color-green-low);
+		stroke: var(--sl-color-green);
+	}
+	.badge.cross {
+		fill: var(--sl-color-orange-low);
+		stroke: var(--sl-color-orange);
+	}
+	.badge-text {
+		font-size: 12px;
+		font-weight: 700;
+		text-anchor: middle;
+	}
+	.badge-text.same {
+		fill: var(--sl-color-green-high);
+	}
+	.badge-text.cross {
+		fill: var(--sl-color-orange-high);
+	}
+</style>
